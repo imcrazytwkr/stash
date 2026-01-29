@@ -3,21 +3,30 @@
 import logging
 import sys
 
+from models import Action, FileMapping
 from lib.args import parse_options
+from actions import ApplyAction
 
 if __name__ == "__main__":
     config = parse_options(sys.argv[1:])
-    print(config.action)
-    print(config.dry_run)
-    print(config.verbosity)
+    logging.basicConfig(
+        format="[%(levelname)s] (%(name)s): %(message)s",
+        level=config.get_logging_level(),
+    )
 
-    level = config.get_logging_level()
-    print(level)
-    print(logging.getLevelName(level))
+    logging.debug("Action: %s", config.action)
+    logging.debug("Dry-run: %s", config.dry_run)
 
-    print(config.source_dir)
-    print(config.target_dir)
-    print(config.existing_file_policy)
-    print("Modules:")
+    if config.action == Action.REVERSE:
+        raise NotImplementedError("Reverse action is not yet implemented")
+
+    logging.debug("Source: %s", config.source_dir)
+    logging.debug(config.target_dir)
+    logging.debug(config.existing_file_policy)
+    logging.debug("Modules:")
     for module_name in config.modules:
-        print(f"- {module_name}")
+        logging.debug(f"- {module_name}")
+
+    apply_action = ApplyAction(config)
+    for path, module_name in apply_action.plan():
+        logging.info(f"<{module_name}> {path}")

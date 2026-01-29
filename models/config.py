@@ -88,7 +88,14 @@ class Config:
         assert len(modules) > 0
 
         self.modules = []
+        module_names: set[str] = set()
+
         for module_name in modules:
+            if module_name in module_names:
+                continue
+
+            module_names.add(module_name)
+
             module_path = self.source_dir.joinpath(module_name)
             if not module_path.is_dir():
                 raise ValueError(
@@ -99,12 +106,19 @@ class Config:
 
     # Returns Python logging level depending on verbosity argument
     # TODO: consider reimplementing as a parameter
-    def get_logging_level(self) -> int:
+    def get_logging_level(self: Config) -> int:
         if self.verbosity == 0:
             return logging.WARNING
 
         # @see: https://docs.python.org/3/howto/logging.html#logging-levels
         return (MAX_VERBOSITY - self.verbosity + 1) * 10
+
+    def contains_module(self: Config, module_name: str) -> bool:
+        for module in self.modules:
+            if module.name == module_name:
+                return True
+
+        return False
 
 
 # @visibility: private
