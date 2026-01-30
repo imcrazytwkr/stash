@@ -174,6 +174,9 @@ class FileNode:
             for leaf in edge.iterleaves(full_prefix):
                 yield leaf
 
+    def leaves(self) -> list[NodeRef]:
+        return list(self.iterleaves())
+
 
 # NOTE: more pythonic way of implementing this would be to iterate
 # over zip product of lists but its memory complexity is rudiculous

@@ -3,9 +3,10 @@
 import logging
 import sys
 
-from models import Action
+from providers import LockFileProvider
+from models import Action, LinkType
 from lib.args import parse_options
-from actions import ApplyAction
+from actions import PrepareAction
 
 if __name__ == "__main__":
     config = parse_options(sys.argv[1:])
@@ -17,6 +18,9 @@ if __name__ == "__main__":
     logging.debug("Action: %s", config.action)
     logging.debug("Dry-run: %s", config.dry_run)
 
+    lockfile_provider = LockFileProvider(config)
+    lockfile = lockfile_provider.get(strict=True)
+
     if config.action == Action.REVERSE:
         raise NotImplementedError("Reverse action is not yet implemented")
 
@@ -27,6 +31,7 @@ if __name__ == "__main__":
     for module_name in config.modules:
         logging.debug(f"- {module_name}")
 
-    apply_action = ApplyAction(config)
-    for path, module_name in apply_action.plan():
-        logging.info(f"<{module_name}> {path}")
+    prepare_action = PrepareAction(config, lockfile)
+    for node in prepare_action.get_mapping():
+        assert node.file_type == LinkType.SYMLINK
+        logging.info("<%s> %s", node.module_name, node.strpath)

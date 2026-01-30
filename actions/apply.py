@@ -1,12 +1,12 @@
+from typing import Iterator, Optional
 from collections import defaultdict
-from typing import Optional
 from pathlib import Path
 import logging
 import json
 
-from models import Action, Config, ExistingFilePolicy, Link, LinkType
+from models import Action, Config, ExistingFilePolicy, LinkType, LockFile
+from lib.paths import iterate_files, is_symlink_target_outside
 from lib.file_node import FileNode, PrefixError
-from lib.paths import iterate_files
 
 # @visibility: private
 logger = logging.getLogger(__name__)
@@ -16,22 +16,21 @@ class ApplyAction:
 
     config: Config
 
-    existing_links: dict[str, list[Link]]
+    lockfile: LockFile
 
     existing_files: list[Path]
 
     planned_files: dict[Path, str]
 
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, lockfile: LockFile):
         assert config.action == Action.APPLY
         self.config = config
+        self.lockfile = lockfile
 
-        self.existing_links = read_lockfile(self.config.lockfile)
         self.existing_files = []
         self.planned_files = {}
 
-    def plan(self: ApplyAction, strict: bool = False) -> dict[Path, str]:
-        self.check_lockfile(strict)
+    def plan(self: ApplyAction) -> dict[Path, str]:
         self.collect_planned_files()
         self.collect_existing_files()
 
@@ -46,7 +45,6 @@ class ApplyAction:
                 tree.insert(planned.parts, LinkType.SYMLINK)
             except PrefixError as err:
                 existing = err.node
-                assert isinstance(existing, FileNode)
 
                 assert existing.file_type == LinkType.FILE
                 logger.warning(
@@ -75,98 +73,15 @@ class ApplyAction:
             if n.file_type == LinkType.SYMLINK
         }
 
-    def check_lockfile(self: ApplyAction, strict: bool = False) -> None:
-        # Buffering keys into a tuple so that we can safely modify the dict in-place
-        for module_name in tuple(self.existing_links.keys()):
-            module_dir = self.config.source_dir.joinpath(module_name)
-            if not module_dir.is_dir():
-                if strict:
-                    raise ValueError(f"Module {module_name} does not exist")
-
-                logger.warning(
-                    "Module %s does not exist, removed from lockfile buffer",
-                    module_name,
-                )
-                del self.existing_links[module_name]
-                continue
-
-            error_count = 0
-
-            for link in self.existing_links[module_name]:
-                if link.link_path != link.target_path:
-                    # This should not be the case but I've left it as an option for manual fixes
-                    logger.warning(
-                        "Link %s has a target path %s relative to module %s",
-                        link.link_path,
-                        link.target_path,
-                        module_name,
-                    )
-
-                # It may be confusing: for symlink, source and target are reversed
-                source = module_dir.joinpath(link.target_path)
-                match link.target_type:
-                    case LinkType.DIR:
-                        if not source.is_dir():
-                            logger.error(
-                                "Invalid lockfile contents: source directory %s is not a directory",
-                                source.relative_to(self.config.source_dir),
-                            )
-                            error_count += 1
-                            continue
-                    case LinkType.FILE:
-                        if not source.is_file():
-                            logger.error(
-                                "Invalid lockfile contents: source file %s is not a file",
-                                source.relative_to(self.config.source_dir),
-                            )
-                            error_count += 1
-                            continue
-                    case LinkType.SYMLINK:
-                        if not source.is_symlink():
-                            logger.error(
-                                "Invalid lockfile contents: source symlink %s is not a symlink",
-                                source.relative_to(self.config.source_dir),
-                            )
-                            error_count += 1
-                            continue
-
-                target = self.config.target_dir.joinpath(link.link_path)
-                if not target.is_symlink():
-                    logger.error(
-                        "Invalid lockfile contents: existing source %s is not a symlink",
-                        link.link_path,
-                    )
-                    error_count += 1
-                    continue
-
-                if not target.resolve().is_relative_to(module_dir):
-                    logger.error(
-                        "Invalid lockfile contents: existing source %s is not relative to module %s",
-                        link.link_path,  # same as `target.relative_to(self.config.target_dir)`
-                        module_name,
-                    )
-                    error_count += 1
-                    continue
-
-        if error_count > 0:
-            raise ValueError(
-                f"Detected {error_count} errors while parsing lockfile. Please check and fix them"
-            )
-
     def get_module_paths(self: ApplyAction) -> list[Path]:
-        module_paths = [
-            self.config.source_dir.joinpath(module_name)
-            for module_name in self.existing_links.keys()
-        ]
-
-        for module_dir in self.config.modules:
-            # Candidate for re-application
-            if module_dir.name in self.existing_links:
+        modules = {module.name: module_path for module in self.config.modules}
+        for module_name in self.lockfile.module_names():
+            if module_name in modules:
                 continue
 
-            module_paths.append(module_dir)
+            modules[module_name] = self.config.source_dir.joinpath(module_name)
 
-        return module_paths
+        return modules.values()
 
     def collect_existing_files(self: ApplyAction) -> None:
         high_level_dirs = frozenset(
@@ -239,8 +154,6 @@ class ApplyAction:
                 f"{duplicate_count} files in requested modules have duplicates"
             )
 
-        self.planned_files = {p: m[0] for p, m in planned.items()}
-
     def is_managed_symlink(self: ApplyAction, link_path: Path) -> bool:
         if not link_path.is_symlink():
             return False
@@ -258,47 +171,5 @@ class ApplyAction:
 
         return self.config.contains_module(module_name)
 
-
-# @visibility: private
-def read_lockfile(lockfile: Path) -> dict[str, list[Link]]:
-    if not lockfile.exists():
-        return {}
-
-    assert lockfile.is_file()
-
-    with open(lockfile) as infile:
-        payload = json.load(infile)
-
-    assert isinstance(payload, dict)
-
-    # deserialize_link(link, target)
-    return {
-        module_name: [Link.from_pair(link, target) for link, target in module.items()]
-        for module_name, module in payload.items()
-    }
-
-
-def is_symlink_outside(path: Path, root: Path) -> bool:
-    if not path.is_symlink():
-        return False
-
-    try:
-        target = path.resolve(strict=True)
-    except:
-        logger.warning("Symlink %s could not be resolved", path)
-        # Skipping this thing
-        return True
-
-    return not path.is_relative_to(root)
-
-
-# @visibility: private
-# def deserialize_link(link_path_str: str, target_payload: str) -> Link:
-#     target_type_str, target_path_str = target_payload.split(":", 1)
-#     return Link(
-#         link_path=Path(link_path_str),
-#         target_path=Path(target_path_str),
-#         target_type=LinkType[target_type_str],
-#     )
 
 __all__ = ["ApplyAction"]
