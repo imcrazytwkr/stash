@@ -4,7 +4,7 @@ from pathlib import Path
 import json
 
 from models import Config, LinkType, LockFile, NodeRef
-from lib.path_map import PathMap
+from lib.paths import is_symlink_target_outside
 
 # @visibility: private
 logger = logging.getLogger(__name__)
@@ -12,10 +12,16 @@ logger = logging.getLogger(__name__)
 
 class LockFileProvider:
 
-    config: Config
+    lockfile_path: Path
+
+    source_dir: Path
+
+    target_dir: Path
 
     def __init__(self, config: Config) -> None:
-        self.config = config
+        self.lockfile_path = config.lockfile
+        self.source_dir = config.source_dir
+        self.target_dir = config.target_dir
 
     def get(self, strict=False) -> LockFile:
         payload = self.read()
@@ -35,9 +41,7 @@ class LockFileProvider:
                 del payload[module]
 
         if len(payload) == 0:
-            raise ValueError(
-                f"No valid modules found in lockfile {self.config.lockfile}"
-            )
+            raise ValueError(f"No valid modules found in lockfile {self.lockfile_path}")
 
         error_count = sum(
             not self.is_valid_node(node)
@@ -46,7 +50,7 @@ class LockFileProvider:
 
         if error_count > 0:
             raise ValueError(
-                f"Detected {error_count} errors while parsing lockfile {self.config.lockfile}"
+                f"Detected {error_count} errors while parsing lockfile {self.lockfile_path}"
             )
 
         result = LockFile()
@@ -68,10 +72,10 @@ class LockFileProvider:
         self.write(contents)
 
     def is_valid_module(self, module_name: str) -> bool:
-        return self.config.source_dir.joinpath(module_name).is_dir()
+        return self.source_dir.joinpath(module_name).is_dir()
 
     def is_valid_node(self, node: NodeRef) -> bool:
-        module = self.config.source_dir.joinpath(node.module_name)
+        module = self.source_dir.joinpath(node.module_name)
         source = module_path.joinpath(*node.parts)
 
         match node.file_type:
@@ -100,7 +104,7 @@ class LockFileProvider:
 
                     return False
 
-                if not source.readlink().is_relative_to(module):
+                if is_symlink_target_outside(source, module):
                     logger.error(
                         "Invalid lockfile contents: source symlink %s points outside module %s",
                         node.strpath,
@@ -109,7 +113,7 @@ class LockFileProvider:
 
                     return False
 
-        target = self.config.target_dir.joinpath(*node.parts)
+        target = self.target_dir.joinpath(*node.parts)
 
         if not target.is_symlink():
             logger.error(
@@ -119,7 +123,7 @@ class LockFileProvider:
 
             return False
 
-        if not target.readlink().is_relative_to(module):
+        if is_symlink_target_outside(target, module):
             logger.error(
                 "Invalid lockfile contents: target symlink %s points outside module %s",
                 node.strpath,
@@ -134,10 +138,10 @@ class LockFileProvider:
         if node.module_name is None:
             return node.file_type
 
-        module = self.config.source_dir.joinpath(node.module_name)
+        module = self.source_dir.joinpath(node.module_name)
         source = module.joinpath(*node.parts)
         if source.is_symlink():
-            if not source.readlink().is_relative_to(module):
+            if is_symlink_target_outside(source, module):
                 raise ValueError(
                     f"Symlink {node.strpath} points outside module {node.module_name}"
                 )
@@ -152,11 +156,11 @@ class LockFileProvider:
         return LinkType.FILE
 
     def read(self) -> dict[str, list[NodeRef]]:
-        if not self.config.lockfile.exists():
+        if not self.lockfile_path.exists():
             return {}
 
-        assert self.config.lockfile.is_file()
-        with open(self.config.lockfile) as infile:
+        assert self.lockfile_path.is_file()
+        with open(self.lockfile_path) as infile:
             payload = json.load(infile)
 
         assert isinstance(payload, dict)
@@ -169,14 +173,14 @@ class LockFileProvider:
         }
 
     def write(self, payload: dict[str, Collection[NodeRef]]) -> None:
-        assert not self.config.lockfile.exists() or self.config.lockfile.is_file()
+        assert not self.lockfile_path.exists() or self.lockfile_path.is_file()
 
         obj = {
             module_name: sorted([serialize_node_ref(node) for node in nodes])
             for module_name, nodes in payload.items()
         }
 
-        with open(self.config.lockfile, "w") as outfile:
+        with open(self.lockfile_path, "w") as outfile:
             json.dump(obj, outfile, ensure_ascii=False, sort_keys=True, indent=2)
 
 

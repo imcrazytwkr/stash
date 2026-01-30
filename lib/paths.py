@@ -1,6 +1,10 @@
 from typing import Iterable, Iterator
 from pathlib import Path
 from os import PathLike
+import logging
+
+# @visibility: private
+logger = logging.getLogger(__name__)
 
 
 # @visibility: private
@@ -56,3 +60,26 @@ def as_parts(parts: PathParts) -> list[str]:
     assert isinstance(parts, Path)
     assert not parts.is_absolute()
     return as_parts(parts.parts)
+
+
+def is_symlink_target_outside(path: Path, root: Path) -> bool:
+    if not path.is_symlink():
+        return False
+
+    try:
+        target = path.resolve(strict=True)
+    except:
+        logger.warning("Symlink %s could not be resolved", path)
+        # Skipping this thing
+        return True
+
+    return not path.is_relative_to(root)
+
+
+__all__ = [
+    "iterate_files",
+    "PathParts",
+    "as_string",
+    "as_parts",
+    "is_symlink_target_outside",
+]
