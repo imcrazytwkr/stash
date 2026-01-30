@@ -1,4 +1,4 @@
-from typing import Collection, Iterable
+from typing import Collection
 from itertools import chain
 from pathlib import Path
 import json
@@ -36,8 +36,8 @@ class LockFileProvider:
             if strict:
                 err_invalid_modules(invalid_modules)
 
+            warn_invalid_modules(invalid_modules)
             for module in invalid_modules:
-                warn_invalid_modules(invalid_modules)
                 del payload[module]
 
         if len(payload) == 0:
@@ -197,16 +197,17 @@ def serialize_node_ref(node: NodeRef) -> str:
 
 # @visibility: private
 def err_invalid_modules(invalid_modules: Collection[str]) -> None:
-    if len(invalid_modules) == 1:
+    err_count = len(outside_links)
+    if err_count == 1:
         raise ValueError(
-            f"Detected a non-existent module in lockfile: {next(invalid_modules)}"
+            f"Detected a non-existent module in lockfile: {next(iter(invalid_modules))}"
         )
 
     for module in invalid_modules:
         logger.error("Module %s does not exist", module)
 
     raise ValueError(
-        f"Detected {len(invalid_modules)} non-existent modules in lockfile, please check the logs above"
+        f"Detected {err_count} non-existent modules in lockfile, please check the logs above"
     )
 
 
