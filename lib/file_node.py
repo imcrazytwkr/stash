@@ -3,12 +3,10 @@ import logging
 
 from models import LinkType, NodeRef
 from errors import PrefixError
+from .paths import as_string
 
 # @visibility: private
 logger = logging.getLogger(__name__)
-
-# @visibility: private
-NODE_SEPARATOR = "/"
 
 
 class FileNode:
@@ -51,10 +49,7 @@ class FileNode:
         return len(self.edges) == 0
 
     def get_str_prefix(self) -> str:
-        if len(self.prefix) == 1:
-            return self.prefix[0]
-
-        return NODE_SEPARATOR.join(self.prefix)
+        return as_string(self.prefix)
 
     def insert(
         self,
