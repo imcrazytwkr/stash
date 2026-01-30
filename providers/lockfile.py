@@ -1,10 +1,9 @@
 from typing import Collection, Iterable
-from collections import defaultdict
 from itertools import chain
 from pathlib import Path
 import json
 
-from models import Config, LinkType, NodeRef
+from models import Config, LinkType, LockFile, NodeRef
 from lib.path_map import PathMap
 
 # @visibility: private
@@ -18,10 +17,8 @@ class LockFileProvider:
     def __init__(self, config: Config) -> None:
         self.config = config
 
-    def get(self, strict=False) -> PathMap[NodeRef]:
+    def get(self, strict=False) -> LockFile:
         payload = self.read()
-
-        error_count = 0
 
         invalid_modules = tuple(
             module_name
@@ -52,7 +49,7 @@ class LockFileProvider:
                 f"Detected {error_count} errors while parsing lockfile {self.config.lockfile}"
             )
 
-        result = PathMap()
+        result = LockFile()
 
         for node in chain.from_iterable(payload.values()):
             result.add(
@@ -62,12 +59,11 @@ class LockFileProvider:
 
         return result
 
-    def put(self, payload: PathMap[NodeRef]) -> None:
-        contents: dict[str, list[NodeRef]] = defaultdict(list)
-        for node in payload.values():
-            contents[node.module_name].append(
-                node.with_file_type(self.get_source_node_type(node))
-            )
+    def put(self, payload: LockFile) -> None:
+        contents = {
+            module: list[payload.module_files(module)]
+            for module in payload.module_names()
+        }
 
         self.write(contents)
 
