@@ -3,7 +3,7 @@
 import logging
 import sys
 
-from models import Action, FileMapping
+from models import Action
 from lib.args import parse_options
 from actions import ApplyAction
 
