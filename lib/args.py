@@ -46,7 +46,7 @@ parser.add_argument(
     "modules",
     nargs="+",
     metavar="MODULE",
-    help="modules to link into target directory",
+    help="modules to link into target directory or unlink from it",
 )
 
 parser.add_argument(

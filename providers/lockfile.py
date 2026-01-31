@@ -64,6 +64,10 @@ class LockFileProvider:
         return result
 
     def put(self, payload: LockFile) -> None:
+        if payload.is_empty():
+            self.unlink()
+            return
+
         contents = {
             module: list[payload.module_files(module)]
             for module in payload.module_names()
@@ -182,6 +186,13 @@ class LockFileProvider:
 
         with open(self.lockfile_path, "w") as outfile:
             json.dump(obj, outfile, ensure_ascii=False, sort_keys=True, indent=2)
+
+    def unlink(self) -> None:
+        if not self.lockfile_path.exists():
+            return
+
+        assert self.lockfile_path.is_file()
+        self.lockfile_path.unlink()
 
 
 # @visibility: private

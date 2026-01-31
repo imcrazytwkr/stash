@@ -13,6 +13,9 @@ class PathMap(Generic[T]):
     def __init__(self) -> None:
         self.pathdict = {}
 
+    def is_empty(self) -> bool:
+        return len(self.pathdict) == 0
+
     def add(self, key: PathParts, value: T) -> Self:
         keystr = as_string(key)
 
