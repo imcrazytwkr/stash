@@ -1,37 +1,58 @@
 #!/usr/bin/env python3
 
+from typing import Sequence
 import logging
 import sys
 
+from actions import PrepareAction, ApplyAction
 from providers import LockFileProvider
-from models import Action, LinkType
 from lib.args import parse_options
-from actions import PrepareAction
+from models import Action
 
-if __name__ == "__main__":
-    config = parse_options(sys.argv[1:])
+
+def main(args: Sequence[str]) -> None:
+    config = parse_options(args)
     logging.basicConfig(
         format="[%(levelname)s] (%(name)s): %(message)s",
         level=config.get_logging_level(),
     )
 
-    logging.debug("Action: %s", config.action)
-    logging.debug("Dry-run: %s", config.dry_run)
+    logger = logging.getLogger(__name__)
+
+    logger.debug("Action: %s", config.action)
+    logger.debug("Dry-run: %s", config.dry_run)
+
+    logger.debug("Source: %s", config.source_dir)
+    logger.debug(config.target_dir)
+    logger.debug(config.existing_file_policy)
+    logger.debug("Modules:")
+    for module_name in config.modules:
+        logging.debug(f"- {module_name}")
 
     lockfile_provider = LockFileProvider(config)
     lockfile = lockfile_provider.get(strict=True)
 
-    if config.action == Action.REVERSE:
-        raise NotImplementedError("Reverse action is not yet implemented")
+    match config.action:
+        case Action.REVERSE:
+            raise NotImplementedError("Reverse action is not yet implemented")
+        case Action.PREPARE:
+            prepare_action = PrepareAction(config, lockfile)
+            prepare_action.log_target_state()
+        case Action.APPLY:
+            prepare_action = PrepareAction(config, lockfile)
+            target_state = prepare_action.get_target_state()
 
-    logging.debug("Source: %s", config.source_dir)
-    logging.debug(config.target_dir)
-    logging.debug(config.existing_file_policy)
-    logging.debug("Modules:")
-    for module_name in config.modules:
-        logging.debug(f"- {module_name}")
+            apply_action = ApplyAction(config, lockfile, target_state)
+            action_count = apply_action.apply_target_state()
 
-    prepare_action = PrepareAction(config, lockfile)
-    for node in prepare_action.get_mapping():
-        assert node.file_type == LinkType.SYMLINK
-        logging.info("<%s> %s", node.module_name, node.strpath)
+            if action_count == 0:
+                logger.info("Link state did not change, nothing has been done")
+                return
+
+            lockfile_provider.put(target_state)
+
+
+__all__ = ["main"]
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

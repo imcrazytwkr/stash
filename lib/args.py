@@ -1,4 +1,5 @@
 from argparse import ArgumentParser
+from typing import Sequence
 
 from models import Action, Config, ExistingFilePolicy
 
@@ -97,7 +98,7 @@ action_group.add_argument(
 )
 
 
-def parse_options(args: list[str]) -> Config:
+def parse_options(args: Sequence[str]) -> Config:
     parsed = parser.parse_args(args)
 
     return Config(

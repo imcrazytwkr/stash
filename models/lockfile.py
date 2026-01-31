@@ -1,5 +1,5 @@
+from typing import Iterator, Optional, Self
 from collections import defaultdict
-from typing import Iterator, Self
 
 from lib.paths import PathParts, as_string
 from lib.path_map import PathMap
@@ -26,7 +26,7 @@ class LockFile(PathMap[NodeRef]):
         if keystr in self.pathdict:
             self.moduledict[self.pathdict.pop(keystr).module_name].remove(keystr)
 
-        super().put(keystr, value)
+        self.pathdict[keystr] = value
         self.moduledict[value.module_name].add(keystr)
         return self
 

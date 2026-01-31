@@ -1,4 +1,4 @@
-from typing import Collection
+from typing import Collection, Iterator
 from pathlib import Path
 import logging
 
@@ -6,6 +6,10 @@ from models import Config, ExistingFilePolicy, LinkType, LockFile, NodeRef
 from providers import ExistingFilesCollector, PlannedFilesCollector
 from lib.file_node import FileNode
 from errors import PrefixError
+
+
+# @visibility: private
+logger = logging.getLogger(__name__)
 
 
 class PrepareAction:
@@ -24,22 +28,49 @@ class PrepareAction:
         self.lockfile = lockfile
         self.module_paths = get_module_paths(config, lockfile)
 
-    def get_mapping(self, strict: bool = False) -> list[NodeRef]:
-        planned_filef_collector = PlannedFilesCollector(self.module_paths)
+    def log_target_state(self, strict: bool = False) -> None:
+        target_state = self.get_target_state()
+        self.log_deletions(target_state)
+        self.log_links(target_state)
+
+    def log_deletions(self, target_state: LockFile) -> None:
+        for node in self.lockfile.values():
+            assert node.file_type == LinkType.SYMLINK
+
+            linked = target_state.get(node.parts)
+            if linked != node:
+                assert linked.file_type == LinkType.SYMLINK
+                logger.info("<%s> D:%s", node.module_name, node.strpath)
+
+    def log_links(self, target_state: LockFile) -> None:
+        for node in target_state.values():
+            assert node.file_type == LinkType.SYMLINK
+
+            existing = self.lockfile.get(node.parts)
+            if existing != node:
+                assert existing.file_type == LinkType.SYMLINK
+                logger.info("<%s> L:%s", node.module_name, node.strpath)
+
+    def get_target_state(self, strict: bool = False) -> LockFile:
+        planned_files_collector = PlannedFilesCollector(self.module_paths)
         existing_files_collector = ExistingFilesCollector(
             self.target_dir, self.module_paths, self.lockfile
         )
 
-        return self.prepare_mapping(
+        target_state = LockFile()
+        for node in self.iter_target_nodes(
             existing_files_collector.collect_existing_files(strict),
-            planned_filef_collector.collect_planned_files(strict),
-        )
+            planned_files_collector.collect_planned_files(strict),
+        ):
+            target_state.add(node.parts, node)
 
-    def prepare_mapping(
+        return target_state
+
+    def iter_target_nodes(
         self,
         existing_files: Collection[NodeRef],
         planned_files: Collection[NodeRef],
-    ) -> list[NodeRef]:
+    ) -> Iterator[NodeRef]:
         tree = FileNode.create_root()
         for node in existing_files:
             tree.insert(node.parts, node.file_type, node.module_name)
@@ -80,7 +111,7 @@ class PrepareAction:
                 f"Detected {conflicts_count} conflicts between target and source files"
             )
 
-        return tree.squash().leaves()
+        return tree.squash().iterleaves()
 
 
 # @visibility: private
