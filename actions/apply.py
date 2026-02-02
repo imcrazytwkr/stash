@@ -79,7 +79,7 @@ class ApplyAction:
                 logger.warning("Overwriting target %s", link_source)
                 unlink_recursively(link_source)
 
-            link_source.link_to(link_target.relative_to(link_source))
+            link_source.link_to(link_target.relative_to(link_source, walk_up=True))
             link_count += 1
 
         return link_count
