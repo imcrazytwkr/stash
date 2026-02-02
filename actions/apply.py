@@ -1,9 +1,16 @@
 from pathlib import Path
+import logging
 
-from models import Config, LockFile
+from models import Config, ExistingFilePolicy, LockFile
+from lib.paths import unlink_recursively
+
+# @visibility: private
+logger = logging.getLogger(__name__)
 
 
 class ApplyAction:
+
+    existing_file_policy: ExistingFilePolicy
 
     source_dir: Path
 
@@ -19,6 +26,7 @@ class ApplyAction:
         source_state: LockFile,
         target_state: LockFile,
     ) -> None:
+        self.existing_file_policy = config.existing_file_policy
         self.source_dir = config.source_dir
         self.target_dir = config.target_dir
 
@@ -26,7 +34,7 @@ class ApplyAction:
         self.target_state = target_state
 
     def apply_target_state(self, strict: bool = False) -> int:
-        return self.remove_nodes(strict) + self.link_nodes()
+        return self.remove_nodes(strict) + self.link_nodes(strict)
 
     def remove_nodes(self, strict: bool = False) -> int:
         remove_count = 0
@@ -42,7 +50,7 @@ class ApplyAction:
 
         return remove_count
 
-    def link_nodes(self) -> int:
+    def link_nodes(self, strict: bool = False) -> int:
         link_count = 0
         for node in self.target_state.values():
             existing = self.source_state.get(node.parts)
@@ -51,11 +59,25 @@ class ApplyAction:
             if existing == node:
                 continue
 
-            link_source = self.target_dir.joinpath(*node.parts)
-            assert not link_source.exists()
-
             link_target = self.source_dir.joinpath(node.module_name, *node.parts)
             assert link_target.exists()
+
+            link_source = self.target_dir.joinpath(*node.parts)
+            if link_source.exists():
+                if link_source.is_symlink() and link_source.resolve() == link_target:
+                    logger.info("Target %s already points to %s, skipping")
+                    continue
+
+                if strict or self.existing_file_policy == ExistingFilePolicy.ERROR:
+                    raise ValueError(f"Target {link_target} already exists")
+
+                if self.existing_file_policy == ExistingFilePolicy.KEEP:
+                    logger.info("Target %s already exists, keeping as-is", link_source)
+                    continue
+
+                assert self.existing_file_policy == ExistingFilePolicy.OVERWRITE
+                logger.warning("Overwriting target %s", link_source)
+                unlink_recursively(link_source)
 
             link_source.link_to(link_target.relative_to(link_source))
             link_count += 1

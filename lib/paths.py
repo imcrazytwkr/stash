@@ -10,16 +10,6 @@ logger = logging.getLogger(__name__)
 # @visibility: private
 NODE_SEPARATOR = "/"
 
-# def collect_files(root: Path) -> list[Path]:
-#     assert root.is_absolute()
-#     assert root.is_dir()
-#
-#     return [
-#         parent.joinpath(file).relative_to(root)
-#         for parent, _, files in module_root.walk()
-#         for file in files
-#     ]
-
 
 def iterate_files(root: Path) -> Iterator[Path]:
     assert root.is_absolute()
@@ -33,6 +23,40 @@ def iterate_files(root: Path) -> Iterator[Path]:
                 continue
 
             yield filepath
+
+
+def unlink_recursively(root: Path, strict: bool = False) -> None:
+    for dirpath, dirs, files in root.walk(top_down=False):
+        for name in files:
+            unlink_file(dirpath.joinpath(name))
+
+        for name in dirs:
+            unlink_dir(dirpath.joinpath(name))
+
+
+# @visibility: private
+def unlink_file(filepath: Path, strict: bool = False) -> None:
+    try:
+        filepath.unlink(missing_ok=not strict)
+    except OSError as err:
+        if strict:
+            raise err
+
+        logger.error("%s: %s", err.strerror, filepath)
+
+
+# @visibility: private
+def unlink_dir(dirpath: Path, strict: bool = False) -> None:
+    # NOTE: we also treat symlinks as files
+    assert dirpath.is_dir()
+
+    try:
+        dirpath.rmdir()
+    except OSError as err:
+        if strict:
+            raise err
+
+        logger.error("%s: %s", err.strerror, dirpath)
 
 
 PathParts = Union[str, Iterable[str], PathLike[str]]
@@ -78,6 +102,7 @@ def is_symlink_target_outside(path: Path, root: Path) -> bool:
 
 __all__ = [
     "iterate_files",
+    "unlink_recursively",
     "PathParts",
     "as_string",
     "as_parts",
