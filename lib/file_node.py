@@ -35,6 +35,7 @@ class FileNode:
             if module_name is not None:
                 raise ValueError(f"module name is not supported for {file_type} nodes")
 
+        self.module_name = module_name
         self.edges = {}
 
     @classmethod
@@ -47,6 +48,10 @@ class FileNode:
     # Check if this node is a leaf (has no edges)
     def is_leaf(self) -> bool:
         return len(self.edges) == 0
+
+    # The root node represents the target directory itself.
+    def is_root(self) -> bool:
+        return len(self.prefix) == 0
 
     def get_str_prefix(self) -> str:
         return as_string(self.prefix)
@@ -107,8 +112,9 @@ class FileNode:
 
         new_node = FileNode(prefix[:common_prefix_length], LinkType.DIR)
         new_node.set_edge(existing_node)
+        self.set_edge(new_node)
 
-        return new_node.insert(prefix[common_prefix_length:], file_type)
+        return new_node.insert(prefix[common_prefix_length:], file_type, module_name)
 
     def set_edge(self, edge: FileNode) -> None:
         self.edges[edge.prefix[0]] = edge
@@ -129,7 +135,6 @@ class FileNode:
 
         return existing_node.find(prefix[common_prefix_length:])
 
-    # NOTE: calling this method can implicitly mutate edges!
     def can_squash(self) -> bool:
         if self.is_leaf():
             assert self.file_type != LinkType.DIR
@@ -143,6 +148,11 @@ class FileNode:
         if len(edge_types) > 1 or not LinkType.SYMLINK in edge_types:
             return False
 
+        # The root node represents the target directory itself and must
+        # never be collapsed into a symlink.
+        if self.is_root():
+            return False
+
         # At this point all edges are symlinks so we have to check they all
         # of them point to the same module
         module_names = frozenset(e.module_name for e in self.edges.values())
@@ -150,7 +160,7 @@ class FileNode:
 
     def squash(self) -> FileNode:
         if self.can_squash():
-            new_module_name = next(self.edges.values()).module_name
+            new_module_name = next(iter(self.edges.values())).module_name
             assert isinstance(new_module_name, str)
             assert len(new_module_name) > 0
 

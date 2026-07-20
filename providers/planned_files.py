@@ -1,8 +1,9 @@
 from typing import Collection
+from collections import defaultdict
 from pathlib import Path
 import logging
 
-from lib.paths import as_string, is_symlink_target_outside
+from lib.paths import as_string, is_symlink_target_outside, iterate_files
 from models import NodeRef
 
 # @visibility: private
@@ -17,14 +18,14 @@ class PlannedFilesCollector:
         self.module_paths = module_paths
 
     def collect_planned_files(self, strict: bool = False) -> list[NodeRef]:
-        planned: dict[str, list[str]] = defaultdict(prefix)
+        planned: dict[str, list[str]] = defaultdict(list)
         outside_links: list[NodeRef] = []
 
         for module in self.module_paths:
             for filepath in iterate_files(module):
                 relative_path = filepath.relative_to(module)
 
-                if is_symlink_outside(filepath, module):
+                if is_symlink_target_outside(filepath, module):
                     outside_links.append(NodeRef.for_link(relative_path, module.name))
                     continue
 

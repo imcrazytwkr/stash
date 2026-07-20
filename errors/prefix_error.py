@@ -5,7 +5,7 @@ class PrefixError(KeyError):
 
     node: NodeRef
 
-    def __init__(self: Self, message: str, node: NodeRef) -> None:
+    def __init__(self, message: str, node: NodeRef) -> None:
         super().__init__(message)
         self.node = node
 

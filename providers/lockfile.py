@@ -2,9 +2,10 @@ from typing import Collection
 from itertools import chain
 from pathlib import Path
 import json
+import logging
 
 from models import Config, LinkType, LockFile, NodeRef
-from lib.paths import is_symlink_target_outside
+from lib.paths import as_parts, is_symlink_target_outside
 
 # @visibility: private
 logger = logging.getLogger(__name__)
@@ -24,6 +25,9 @@ class LockFileProvider:
         self.target_dir = config.target_dir
 
     def get(self, strict=False) -> LockFile:
+        if not self.lockfile_path.exists():
+            return LockFile()
+
         payload = self.read()
 
         invalid_modules = tuple(
@@ -69,7 +73,7 @@ class LockFileProvider:
             return
 
         contents = {
-            module: list[payload.module_files(module)]
+            module: list(payload.module_files(module))
             for module in payload.module_names()
         }
 
@@ -80,7 +84,7 @@ class LockFileProvider:
 
     def is_valid_node(self, node: NodeRef) -> bool:
         module = self.source_dir.joinpath(node.module_name)
-        source = module_path.joinpath(*node.parts)
+        source = module.joinpath(*node.parts)
 
         match node.file_type:
             case LinkType.DIR:
@@ -100,9 +104,9 @@ class LockFileProvider:
 
                     return False
             case LinkType.SYMLINK:
-                if not source.is_symlink():
+                if not source.exists():
                     logger.error(
-                        "Invalid lockfile contents: source symlink %s is not a symlink",
+                        "Invalid lockfile contents: source %s does not exist",
                         node.strpath,
                     )
 
@@ -198,7 +202,7 @@ class LockFileProvider:
 # @visibility: private
 def parse_node_ref(target_payload: str, module_name: str) -> NodeRef:
     target_type, target_path = target_payload.split(":", 1)
-    return NodeRef(target_path, LinkType[target_type], module_name)
+    return NodeRef(as_parts(target_path), LinkType[target_type], module_name)
 
 
 # @visibility: private
@@ -208,7 +212,7 @@ def serialize_node_ref(node: NodeRef) -> str:
 
 # @visibility: private
 def err_invalid_modules(invalid_modules: Collection[str]) -> None:
-    err_count = len(outside_links)
+    err_count = len(invalid_modules)
     if err_count == 1:
         raise ValueError(
             f"Detected a non-existent module in lockfile: {next(iter(invalid_modules))}"

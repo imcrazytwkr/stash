@@ -1,4 +1,4 @@
-from typing import Iterable, Iterator
+from typing import Iterable, Iterator, Union
 from pathlib import Path
 from os import PathLike
 import logging
@@ -26,12 +26,18 @@ def iterate_files(root: Path) -> Iterator[Path]:
 
 
 def unlink_recursively(root: Path, strict: bool = False) -> None:
+    if root.is_symlink() or root.is_file():
+        unlink_file(root, strict)
+        return
+
     for dirpath, dirs, files in root.walk(top_down=False):
         for name in files:
-            unlink_file(dirpath.joinpath(name))
+            unlink_file(dirpath.joinpath(name), strict)
 
         for name in dirs:
-            unlink_dir(dirpath.joinpath(name))
+            unlink_dir(dirpath.joinpath(name), strict)
+
+    unlink_dir(root, strict)
 
 
 # @visibility: private
@@ -75,11 +81,11 @@ def as_string(parts: PathParts) -> str:
 
 
 def as_parts(parts: PathParts) -> list[str]:
-    if isinstance(parts, Iterable):
-        return list(parts)
-
     if isinstance(parts, str):
         return parts.split(NODE_SEPARATOR)
+
+    if isinstance(parts, Iterable):
+        return list(parts)
 
     assert isinstance(parts, Path)
     assert not parts.is_absolute()
@@ -97,7 +103,7 @@ def is_symlink_target_outside(path: Path, root: Path) -> bool:
         # Skipping this thing
         return True
 
-    return not path.is_relative_to(root)
+    return not target.is_relative_to(root)
 
 
 __all__ = [

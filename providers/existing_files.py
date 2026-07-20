@@ -2,6 +2,7 @@ from typing import Iterable, Optional
 from pathlib import Path
 
 from lib.path_map import PathMap
+from lib.paths import iterate_files
 from models import NodeRef
 
 
@@ -55,14 +56,14 @@ class ExistingFilesCollector:
 
             for filepath in iterate_files(dirpath):
                 if filepath.is_symlink():
-                    symlink_node = self.resolve_symlink(dirpath, strict)
+                    symlink_node = self.resolve_symlink(filepath, strict)
                     if symlink_node is not None:
                         existing_files.append(symlink_node)
                         continue
 
                     # Otherwise fall-through into append
 
-                self.existing_files.append(self.resolve_file(filepath))
+                existing_files.append(self.resolve_file(filepath))
 
         return existing_files
 

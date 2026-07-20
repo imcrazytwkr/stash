@@ -39,7 +39,7 @@ class ApplyAction:
     def remove_nodes(self, strict: bool = False) -> int:
         remove_count = 0
         for node in self.source_state.values():
-            linked = self.source_state.get(node.parts)
+            linked = self.target_state.get(node.parts)
 
             # no need to check for None because None != any tuple
             if linked == node:
@@ -79,7 +79,10 @@ class ApplyAction:
                 logger.warning("Overwriting target %s", link_source)
                 unlink_recursively(link_source)
 
-            link_source.link_to(link_target.relative_to(link_source, walk_up=True))
+            link_source.parent.mkdir(parents=True, exist_ok=True)
+            link_source.symlink_to(
+                link_target.relative_to(link_source.parent, walk_up=True)
+            )
             link_count += 1
 
         return link_count

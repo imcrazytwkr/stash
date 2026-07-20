@@ -1,7 +1,7 @@
 from pathlib import Path
 import logging
 
-from models import Config, LockFile
+from models import Config, LinkType, LockFile
 
 # @visibility: private
 logger = logging.getLogger(__name__)
@@ -44,7 +44,7 @@ def get_module_paths(config: Config, lockfile: LockFile) -> frozenset[str]:
     for module_path in config.modules:
         module_name = module_path.name
         if not module_name in existing_modules:
-            logger.warn(
+            logger.warning(
                 "Requested module %s is not currently applied, skipping", module_name
             )
             continue

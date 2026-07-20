@@ -86,8 +86,15 @@ in the target dir (by default current user's `$HOME`) after the application.
 - `--dotfiles` option is not currently implemented. It may arguably be useful. Feel free
   to open a pull request or a feature request if you need it.
 
-Help is available using the `stash -h` flag. The rest of this section will be devoted
-to explaining how the grouping works.
+### Corner cases
+
+For now stash does not gracefully support removing a config file, moving a file between
+modules, or renaming a file within a module while that file is currently applied
+(tracked in the lockfile). Because the lockfile is validated as a whole, such drift in
+a single module also blocks operations on unrelated modules. When this happens, stash
+aborts with a `Detected N errors while parsing lockfile` error. As a band-aid fix,
+you can remove `Linkfile.lock` to make stash usable. This is planned to be fixed in the
+future.
 
 ## Configuration
 
