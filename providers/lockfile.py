@@ -212,7 +212,7 @@ def serialize_node_ref(node: NodeRef) -> str:
 
 # @visibility: private
 def err_invalid_modules(invalid_modules: Collection[str]) -> None:
-    err_count = len(outside_links)
+    err_count = len(invalid_modules)
     if err_count == 1:
         raise ValueError(
             f"Detected a non-existent module in lockfile: {next(iter(invalid_modules))}"
