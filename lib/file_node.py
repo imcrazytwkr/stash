@@ -35,6 +35,7 @@ class FileNode:
             if module_name is not None:
                 raise ValueError(f"module name is not supported for {file_type} nodes")
 
+        self.module_name = module_name
         self.edges = {}
 
     @classmethod
@@ -47,6 +48,10 @@ class FileNode:
     # Check if this node is a leaf (has no edges)
     def is_leaf(self) -> bool:
         return len(self.edges) == 0
+
+    # The root node represents the target directory itself.
+    def is_root(self) -> bool:
+        return len(self.prefix) == 0
 
     def get_str_prefix(self) -> str:
         return as_string(self.prefix)
@@ -129,7 +134,6 @@ class FileNode:
 
         return existing_node.find(prefix[common_prefix_length:])
 
-    # NOTE: calling this method can implicitly mutate edges!
     def can_squash(self) -> bool:
         if self.is_leaf():
             assert self.file_type != LinkType.DIR
@@ -141,6 +145,11 @@ class FileNode:
         # doing so seems quite dubious compared to impact on code readability
         edge_types = frozenset(e.squash().file_type for e in self.edges.values())
         if len(edge_types) > 1 or not LinkType.SYMLINK in edge_types:
+            return False
+
+        # The root node represents the target directory itself and must
+        # never be collapsed into a symlink.
+        if self.is_root():
             return False
 
         # At this point all edges are symlinks so we have to check they all

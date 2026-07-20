@@ -75,11 +75,11 @@ def as_string(parts: PathParts) -> str:
 
 
 def as_parts(parts: PathParts) -> list[str]:
-    if isinstance(parts, Iterable):
-        return list(parts)
-
     if isinstance(parts, str):
         return parts.split(NODE_SEPARATOR)
+
+    if isinstance(parts, Iterable):
+        return list(parts)
 
     assert isinstance(parts, Path)
     assert not parts.is_absolute()
@@ -97,7 +97,7 @@ def is_symlink_target_outside(path: Path, root: Path) -> bool:
         # Skipping this thing
         return True
 
-    return not path.is_relative_to(root)
+    return not target.is_relative_to(root)
 
 
 __all__ = [

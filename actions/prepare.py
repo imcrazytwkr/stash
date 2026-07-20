@@ -77,7 +77,7 @@ class PrepareAction:
         conflict_count = 0
         for node in planned_files:
             try:
-                tree.insert(node.parts, node.file_type)
+                tree.insert(node.parts, node.file_type, node.module_name)
             except PrefixError as err:
                 existing_node = err.node
 
@@ -115,7 +115,7 @@ class PrepareAction:
 
 # @visibility: private
 def get_module_paths(config: Config, lockfile: LockFile) -> list[Path]:
-    modules = {module.name: module_path for module in config.modules}
+    modules = {module.name: module for module in config.modules}
     for module_name in lockfile.module_names():
         if module_name in modules:
             continue
