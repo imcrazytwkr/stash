@@ -2,7 +2,9 @@ mkfile_dir := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
 prefix = ${HOME}/.local
 
-.PHONY: clean format link test
+.PHONY: all clean format link test
+
+all: format test
 
 clean:
 	git clean -d -f -x
