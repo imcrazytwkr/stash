@@ -90,10 +90,10 @@ class PrepareAction:
 
                     continue
 
-                assert existing.file_type == LinkType.FILE
+                assert existing_node.file_type == LinkType.FILE
                 logger.warning(
                     "file %s already exists as an actual file in the target directory",
-                    existing,
+                    existing_node,
                 )
 
                 # Remove existing file and link to module
@@ -103,14 +103,18 @@ class PrepareAction:
                     tree_node.module_name = node.module_name
                     continue
 
-                conflicts_count += 1
+                conflict_count += 1
 
         if conflict_count > 0 and self.existing_file_policy == ExistingFilePolicy.ERROR:
             raise ValueError(
-                f"Detected {conflicts_count} conflicts between target and source files"
+                f"Detected {conflict_count} conflicts between target and source files"
             )
 
-        return tree.squash().iterleaves()
+        return (
+            leaf
+            for leaf in tree.squash().iterleaves()
+            if leaf.file_type == LinkType.SYMLINK
+        )
 
 
 # @visibility: private

@@ -15,7 +15,7 @@ class NodeRef(NamedTuple):
     # NOTE: normally should be None for non-symlink nodes, however
     # inherent lack of checking is abused within LockFileProvider
     # to check lockfile contents against actual file tree
-    module_name: Optional[str]
+    module_name: Optional[str] = None
 
     @classmethod
     def for_file(klass, parts: PathParts) -> NodeRef:

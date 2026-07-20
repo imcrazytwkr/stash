@@ -26,12 +26,18 @@ def iterate_files(root: Path) -> Iterator[Path]:
 
 
 def unlink_recursively(root: Path, strict: bool = False) -> None:
+    if root.is_symlink() or root.is_file():
+        unlink_file(root, strict)
+        return
+
     for dirpath, dirs, files in root.walk(top_down=False):
         for name in files:
-            unlink_file(dirpath.joinpath(name))
+            unlink_file(dirpath.joinpath(name), strict)
 
         for name in dirs:
-            unlink_dir(dirpath.joinpath(name))
+            unlink_dir(dirpath.joinpath(name), strict)
+
+    unlink_dir(root, strict)
 
 
 # @visibility: private
