@@ -15,4 +15,4 @@ link:
 	ln -s -T '$(mkfile_dir)/stash.py' '$(prefix)/bin/stash'
 
 test:
-	python3 -m unittest discover -s '$(mkfile_dir)/tests' -t '$(mkfile_dir)'
+	python3 -m unittest discover -s '$(mkfile_dir)/tests' -t '$(mkfile_dir)' -v
