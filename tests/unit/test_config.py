@@ -132,14 +132,16 @@ class ConfigValidationTest(unittest.TestCase):
                     modules=["m1"],
                 )
 
-    def test_unknown_module_raises_value_error(self):
+    def test_modules_are_stored_as_unvalidated_names(self):
         with stash_env() as (source, target):
-            with self.assertRaises(ValueError):
-                Config(
-                    source_dir=str(source),
-                    target_dir=str(target),
-                    modules=["ghost"],
-                )
+            # "ghost" is not a directory; Config records module names as-is
+            # without resolving or validating them.
+            cfg = Config(
+                source_dir=str(source),
+                target_dir=str(target),
+                modules=["ghost", "m1", "ghost"],
+            )
+            self.assertEqual(cfg.modules, ["ghost", "m1"])
 
     def test_duplicate_modules_deduplicated(self):
         with stash_env() as (source, target):
@@ -148,7 +150,7 @@ class ConfigValidationTest(unittest.TestCase):
                 target_dir=str(target),
                 modules=["m1", "m1"],
             )
-            self.assertEqual([m.name for m in cfg.modules], ["m1"])
+            self.assertEqual(cfg.modules, ["m1"])
 
     def test_default_lockfile_location(self):
         with stash_env() as (source, target):
@@ -158,6 +160,29 @@ class ConfigValidationTest(unittest.TestCase):
                 modules=["m1"],
             )
             self.assertEqual(cfg.lockfile, source / "Linkfile.lock")
+
+
+class ResolveModuleTest(unittest.TestCase):
+    def test_resolve_module_returns_path_for_existing_dir(self):
+        with stash_env() as (source, target):
+            cfg = Config(
+                source_dir=str(source),
+                target_dir=str(target),
+                modules=["m1"],
+            )
+            resolved = cfg.resolve_module("m1")
+            self.assertEqual(resolved, cfg.source_dir / "m1")
+            self.assertTrue(resolved.is_dir())
+
+    def test_resolve_module_rejects_missing_module(self):
+        with stash_env() as (source, target):
+            cfg = Config(
+                source_dir=str(source),
+                target_dir=str(target),
+                modules=["m1"],
+            )
+            with self.assertRaises(ValueError):
+                cfg.resolve_module("ghost")
 
 
 if __name__ == "__main__":

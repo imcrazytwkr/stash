@@ -52,15 +52,12 @@ def main(args: Sequence[str]) -> None:
             prepare_action = ReverseAction(config, lockfile)
 
             if config.dry_run:
-                prepare_action.log_deletions()
+                prepare_action.log_target_state()
                 return
 
             target_state = prepare_action.get_target_state()
             apply_action = ApplyAction(config, lockfile, target_state)
-
-            # Calling `ApplyAction#apply_target_state` will only
-            # waste memory and CPU on useless operations
-            action_count = apply_action.remove_nodes()
+            action_count = apply_action.apply_target_state()
 
             if action_count == 0:
                 logger.info("Link state did not change, nothing has been done")

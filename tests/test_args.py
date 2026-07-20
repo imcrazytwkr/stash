@@ -113,7 +113,7 @@ class ArgsToConfigTest(unittest.TestCase):
     def test_duplicate_modules_are_deduplicated(self):
         with stash_env() as (source, target):
             cfg = self._conf(source, target, "-A", "m1", "m1", "m1")
-            self.assertEqual([m.name for m in cfg.modules], ["m1"])
+            self.assertEqual(cfg.modules, ["m1"])
 
     def test_nonexistent_source_dir_rejected(self):
         with stash_env() as (source, target):
@@ -124,11 +124,6 @@ class ArgsToConfigTest(unittest.TestCase):
         with stash_env() as (source, target):
             with self.assertRaises(TypeError):
                 parse_options(["-s", str(source), "-t", str(target / "missing"), "m1"])
-
-    def test_unknown_module_rejected(self):
-        with stash_env() as (source, target):
-            with self.assertRaises(ValueError):
-                self._conf(source, target, "-A", "ghost")
 
 
 if __name__ == "__main__":

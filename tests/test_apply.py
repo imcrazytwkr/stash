@@ -115,6 +115,13 @@ class ApplyHappyPathTest(unittest.TestCase):
             for link in links:
                 self.assertFalse(os.path.isabs(os.readlink(link)), link)
 
+    def test_unknown_module_is_rejected(self):
+        # module resolution/validation lives in the action now, not Config
+        with stash_env() as (source, target):
+            make_file(source, "m1", "f1")
+            with self.assertRaises(ValueError):
+                apply(source, target, "ghost")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,22 +1,21 @@
-"""REVERSE ("unstow") tests (plan_tests.md §3.3), without automatic re-folding.
+"""REVERSE ("unstow") tests (plan_tests.md §3.3).
 
-Pins the core unstow behaviour against throwaway source/target trees:
+Pins the core unstow behaviour, including re-folding a shared directory back
+into a single symlink once it becomes single-owner again:
 
   * full reverse removes every link of the module and deletes the lockfile;
   * reversing one of several modules leaves the others intact;
   * reversing a module that was never applied is a warned no-op;
-  * ``-Rn`` (dry-run) logs the planned deletions but changes nothing;
-  * reversing twice is idempotent (the second call is a warned no-op).
+  * ``-Rn`` (dry-run) logs the planned deletions/links but changes nothing;
+  * reversing twice is idempotent;
+  * reversing one owner of a shared directory re-folds it to the remaining
+    owner, matching a fresh apply of that owner;
+  * when a shared directory still holds unmanaged content, re-folding is
+    skipped (the directory stays unfolded) rather than destroying it.
 
-Two stow-parity behaviours are deliberately NOT covered here and will be
-revisited later:
-
-  * automatic re-folding after reverse (plan §3.4.4 / TODO.md) -- the REVERSE
-    flow only unlinks, it never re-runs the fold pass or creates links, so a
-    directory that becomes single-owner again is left unfolded;
-  * clean-up of now-empty parent directories after the leaves are removed.
-
-All scenarios therefore use top-level files to avoid depending on either.
+Clean-up of now-empty parent directories after the leaves are removed
+(plan §3.3.6) is still not covered, so re-folding of *nested* shared trees
+(which would need it) is not exercised here.
 """
 
 import unittest
@@ -78,7 +77,7 @@ class ReverseTest(unittest.TestCase):
             apply(source, target, "m1")
             lock_before = read_lockfile(source)
 
-            with self.assertLogs("actions.reverse", level="INFO") as cm:
+            with self.assertLogs("actions.abstract_prepare", level="INFO") as cm:
                 reverse(source, target, "-n", "m1")  # -n = dry run
 
             # the planned deletion is reported ...
@@ -98,6 +97,73 @@ class ReverseTest(unittest.TestCase):
 
             self.assertFalse((target / "f1").exists())
             self.assertFalse((source / "Linkfile.lock").exists())
+
+    def test_reverse_refolds_shared_directory(self):
+        with stash_env("m1", "m2") as (source, target):
+            make_file(source, "m1", "d1", "a")
+            make_file(source, "m1", "d1", "b")
+            make_file(source, "m2", "d1", "c")
+            apply(source, target, "m1", "m2")  # d1 shared -> real dir, 3 leaf symlinks
+            self.assertTrue((target / "d1").is_dir())
+            self.assertFalse((target / "d1").is_symlink())
+
+            reverse(source, target, "m2")
+
+            # d1 collapses back to a single symlink owned by m1
+            assert_rel_symlink(self, target / "d1", source / "m1" / "d1")
+            self.assertEqual(read_lockfile(source), {"m1": ["SYMLINK:d1"]})
+
+    def test_reverse_result_matches_fresh_apply(self):
+        with stash_env("m1", "m2") as (src1, tgt1):
+            make_file(src1, "m1", "d1", "a")
+            make_file(src1, "m1", "d1", "b")
+            make_file(src1, "m2", "d1", "c")
+            apply(src1, tgt1, "m1", "m2")
+            reverse(src1, tgt1, "m2")
+
+            # independently, a fresh tree applying only m1
+            with stash_env("m1") as (src2, tgt2):
+                make_file(src2, "m1", "d1", "a")
+                make_file(src2, "m1", "d1", "b")
+                apply(src2, tgt2, "m1")
+
+                self.assertEqual(read_lockfile(src1), read_lockfile(src2))
+                self.assertTrue((tgt1 / "d1").is_symlink())
+                self.assertTrue((tgt2 / "d1").is_symlink())
+
+    def test_reverse_last_owner_removes_folded_dir(self):
+        with stash_env() as (source, target):
+            make_file(source, "m1", "d1", "a")
+            make_file(source, "m1", "d1", "b")
+            apply(source, target, "m1")  # d1 folded -> target/d1 is a symlink
+            self.assertTrue((target / "d1").is_symlink())
+
+            reverse(source, target, "m1")
+
+            self.assertFalse((target / "d1").exists())
+            self.assertFalse((source / "Linkfile.lock").exists())
+
+    def test_reverse_keeps_unmanaged_content_and_skips_fold(self):
+        with stash_env("m1", "m2") as (source, target):
+            make_file(source, "m1", "d1", "a")
+            make_file(source, "m1", "d1", "b")
+            make_file(source, "m2", "d1", "c")
+            apply(source, target, "m1", "m2")
+            (target / "d1" / "userfile").write_text("mine")  # unmanaged content
+
+            reverse(source, target, "m2")
+
+            # userfile blocks the fold, so d1 stays a real directory ...
+            self.assertTrue((target / "d1").is_dir())
+            self.assertFalse((target / "d1").is_symlink())
+            # ... m1's links and the user's file survive, m2's link is gone
+            self.assertEqual((target / "d1" / "userfile").read_text(), "mine")
+            assert_rel_symlink(self, target / "d1" / "a", source / "m1" / "d1" / "a")
+            assert_rel_symlink(self, target / "d1" / "b", source / "m1" / "d1" / "b")
+            self.assertFalse((target / "d1" / "c").exists())
+            self.assertEqual(
+                read_lockfile(source), {"m1": ["SYMLINK:d1/a", "SYMLINK:d1/b"]}
+            )
 
 
 if __name__ == "__main__":

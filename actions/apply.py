@@ -63,11 +63,28 @@ class ApplyAction:
             assert link_target.exists()
 
             link_source = self.target_dir.joinpath(*node.parts)
-            if link_source.exists():
-                if link_source.is_symlink() and link_source.resolve() == link_target:
-                    logger.info("Target %s already points to %s, skipping")
-                    continue
 
+            # Already pointing where we want -- nothing to do.
+            if link_source.is_symlink() and link_source.resolve() == link_target:
+                logger.info(
+                    "Target %s already points to %s, skipping",
+                    link_source,
+                    link_target,
+                )
+                continue
+
+            # A real, empty directory where a symlink is wanted: this is a
+            # directory that should fold into a single symlink (its managed
+            # leaves have just been removed by ``remove_nodes``). Only an
+            # *empty* directory is collapsed, so unmanaged content is never
+            # touched here -- it falls through to the conflict policy below.
+            if (
+                link_source.is_dir()
+                and not link_source.is_symlink()
+                and not any(link_source.iterdir())
+            ):
+                link_source.rmdir()
+            elif link_source.exists() or link_source.is_symlink():
                 if strict or self.existing_file_policy == ExistingFilePolicy.ERROR:
                     raise ValueError(f"Target {link_target} already exists")
 

@@ -142,6 +142,18 @@ class IterleavesTest(unittest.TestCase):
         self.assertEqual([n.strpath for n in leaves], ["d"])
         self.assertEqual(leaves[0].module_name, "m1")
 
+    def test_unfold_symlink_on_deeper_insert(self):
+        root = FileNode.create_root()
+        folded = root.insert(["d1"], LinkType.SYMLINK, "m1")
+        self.assertEqual(folded.file_type, LinkType.SYMLINK)
+
+        # Inserting a deeper path unfolds the symlink into a directory
+        root.insert(["d1", "c"], LinkType.SYMLINK, "m2")
+        d1 = root.edges["d1"]
+        self.assertEqual(d1.file_type, LinkType.DIR)
+        self.assertIsNone(d1.module_name)
+        self.assertIn("c", d1.edges)
+
 
 if __name__ == "__main__":
     unittest.main()
