@@ -112,8 +112,9 @@ class FileNode:
 
         new_node = FileNode(prefix[:common_prefix_length], LinkType.DIR)
         new_node.set_edge(existing_node)
+        self.set_edge(new_node)
 
-        return new_node.insert(prefix[common_prefix_length:], file_type)
+        return new_node.insert(prefix[common_prefix_length:], file_type, module_name)
 
     def set_edge(self, edge: FileNode) -> None:
         self.edges[edge.prefix[0]] = edge
@@ -159,7 +160,7 @@ class FileNode:
 
     def squash(self) -> FileNode:
         if self.can_squash():
-            new_module_name = next(self.edges.values()).module_name
+            new_module_name = next(iter(self.edges.values())).module_name
             assert isinstance(new_module_name, str)
             assert len(new_module_name) > 0
 
