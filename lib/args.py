@@ -107,6 +107,7 @@ def parse_options(args: Sequence[str]) -> Config:
         parsed.verbose,
         parsed.source_dir,
         parsed.target_dir,
+        parsed.lockfile,
         parsed.existing_file_policy,
         parsed.modules,
     )

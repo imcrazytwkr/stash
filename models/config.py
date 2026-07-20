@@ -166,7 +166,7 @@ def normalize_to_path(raw: Union[str, Path, None], default: Path) -> Path:
         return default
 
     if isinstance(raw, Path):
-        return Path.resolve()
+        return raw.resolve()
 
     assert isinstance(raw, str)
     if len(raw) == 0:

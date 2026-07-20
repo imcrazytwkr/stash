@@ -2,6 +2,7 @@ from typing import Collection
 from itertools import chain
 from pathlib import Path
 import json
+import logging
 
 from models import Config, LinkType, LockFile, NodeRef
 from lib.paths import is_symlink_target_outside

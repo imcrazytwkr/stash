@@ -7,7 +7,6 @@ from providers import ExistingFilesCollector, PlannedFilesCollector
 from lib.file_node import FileNode
 from errors import PrefixError
 
-
 # @visibility: private
 logger = logging.getLogger(__name__)
 

@@ -1,4 +1,4 @@
-from typing import Iterable, Iterator
+from typing import Iterable, Iterator, Union
 from pathlib import Path
 from os import PathLike
 import logging

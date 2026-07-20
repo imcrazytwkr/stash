@@ -18,25 +18,16 @@ class NodeRef(NamedTuple):
     module_name: Optional[str]
 
     @classmethod
-    def __new__(
-        klass,
-        parts: PathParts,
-        file_type: LinkType,
-        module_name: Optional[str] = None,
-    ) -> NodeRef:
-        return super().__new__(klass, as_parts(parts), file_type, module_name)
-
-    @classmethod
     def for_file(klass, parts: PathParts) -> NodeRef:
-        return klass(parts, LinkType.FILE)
+        return klass(as_parts(parts), LinkType.FILE)
 
     @classmethod
     def for_dir(klass, parts: PathParts) -> NodeRef:
-        return klass(parts, LinkType.DIR)
+        return klass(as_parts(parts), LinkType.DIR)
 
     @classmethod
     def for_link(klass, parts: PathParts, module_name: str) -> NodeRef:
-        return klass(parts, LinkType.SYMLINK, module_name)
+        return klass(as_parts(parts), LinkType.SYMLINK, module_name)
 
     @property
     def path(self) -> Path:
