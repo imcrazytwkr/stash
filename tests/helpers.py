@@ -6,6 +6,7 @@ passes explicit ``-s``/``-t`` paths. Nothing ever touches the real $HOME.
 
 import contextlib
 import json
+import logging
 import os
 import tempfile
 from pathlib import Path
@@ -50,3 +51,30 @@ def read_lockfile(source: Path) -> dict:
     """Read and return the JSON lockfile stored inside ``source``."""
     with open(source / "Linkfile.lock") as infile:
         return json.load(infile)
+
+
+def write_lockfile(source: Path, data: dict) -> None:
+    """Overwrite the lockfile inside ``source`` with the given JSON mapping."""
+    with open(source / "Linkfile.lock", "w") as outfile:
+        json.dump(data, outfile)
+
+
+@contextlib.contextmanager
+def capture_logs(logger_name: str):
+    """Capture formatted messages emitted by ``logger_name`` into a list.
+
+    Unlike ``assertLogs`` this does not require at least one record, which
+    makes it suitable for asserting that *nothing* was logged.
+    """
+    logger = logging.getLogger(logger_name)
+    messages: list[str] = []
+    handler = logging.Handler()
+    handler.emit = lambda record: messages.append(record.getMessage())
+    previous_level = logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
+    try:
+        yield messages
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(previous_level)
