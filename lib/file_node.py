@@ -137,7 +137,6 @@ class FileNode:
 
     def can_squash(self) -> bool:
         if self.is_leaf():
-            assert self.file_type != LinkType.DIR
             return False
 
         assert self.file_type == LinkType.DIR

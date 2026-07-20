@@ -1,57 +1,46 @@
-from pathlib import Path
+from typing import Collection
 import logging
 
-from models import Config, LinkType, LockFile
+from models import Config, LockFile, NodeRef
+from actions.abstract_prepare import AbstractPrepareAction
 
 # @visibility: private
 logger = logging.getLogger(__name__)
 
 
-class ReverseAction:
+class ReverseAction(AbstractPrepareAction):
+    """Prepare phase for a revert: module paths are the modules that will
+    *remain* applied."""
 
-    target_dir: Path
-
-    lockfile: LockFile
-
-    modules_to_remove: frozenset[str]
+    modules_to_retain: frozenset[str]
 
     def __init__(self, config: Config, lockfile: LockFile) -> None:
-        self.lockfile = lockfile
-        self.modules_to_remove = get_module_paths(config, lockfile)
+        module_names = set(lockfile.module_names())
+        for module_name in config.modules:
+            try:
+                module_names.remove(module_name)
+            except KeyError:
+                logger.warning(
+                    "Requested module %s is not currently applied, skipping",
+                    module_name,
+                )
 
-    def get_target_state(self) -> LockFile:
-        target_state = LockFile()
+        self.modules_to_retain = frozenset(module_names)
+        super().__init__(
+            config,
+            lockfile,
+            [config.resolve_module(m) for m in sorted(module_names)],
+        )
 
-        for node in self.lockfile.values():
-            if node.module_name not in self.modules_to_remove:
-                target_state.add(node.parts, node)
-
-        return target_state
-
-    def log_deletions(self) -> None:
-        for node in self.lockfile.values():
-            assert node.file_type == LinkType.SYMLINK
-
-            if node.module_name in self.modules_to_remove:
-                logger.info("<%s> D:%s", node.module_name, node.strpath)
-
-
-# @visibility: private
-def get_module_paths(config: Config, lockfile: LockFile) -> frozenset[str]:
-    existing_modules = frozenset(lockfile.module_names())
-
-    result: list[str] = []
-    for module_path in config.modules:
-        module_name = module_path.name
-        if not module_name in existing_modules:
-            logger.warning(
-                "Requested module %s is not currently applied, skipping", module_name
-            )
-            continue
-
-        result.append(module_name)
-
-    return frozenset(result)
+    def collect_existing_files(self, strict: bool = False) -> Collection[NodeRef]:
+        # Keep only links belonging to modules that will still be applied
+        # after the revert; remove_nodes deletes the rest because they are in
+        # the lockfile but not in target_state.
+        return [
+            node
+            for node in super().collect_existing_files(strict)
+            if node.module_name is None or node.module_name in self.modules_to_retain
+        ]
 
 
 __all__ = ["ReverseAction"]

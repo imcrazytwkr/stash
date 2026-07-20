@@ -10,9 +10,9 @@ directory. These tests pin the cases reachable on a plain APPLY:
   * the target root is never folded, even when every top-level entry is a
     symlink from one module.
 
-The unfold-on-second-module (§3.4.3) and refold-after-reverse (§3.4.4)
-scenarios are deferred: the former needs logic to expand an existing folded
-symlink during PREPARE, and the latter depends on the REVERSE action.
+The unfold-on-second-module scenario (§3.4.3) is deferred: it needs logic to
+expand an existing folded symlink during PREPARE. Refold-after-reverse
+(§3.4.4) is covered in test_reverse.py.
 """
 
 import unittest

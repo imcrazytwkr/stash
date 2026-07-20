@@ -58,7 +58,7 @@ class LockFileTest(unittest.TestCase):
                 {"m1": ["SYMLINK:d1/a", "SYMLINK:f1"]},
             )
             # reading the lockfile back must yield zero link/deletion diffs
-            with capture_logs("actions.prepare") as messages:
+            with capture_logs("actions.abstract_prepare") as messages:
                 stash.main(["-P", "-s", str(source), "-t", str(target), "m1"])
             self.assertEqual(
                 [m for m in messages if "D:" in m or "L:" in m],
