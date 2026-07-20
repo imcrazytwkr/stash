@@ -39,7 +39,7 @@ class ApplyAction:
     def remove_nodes(self, strict: bool = False) -> int:
         remove_count = 0
         for node in self.source_state.values():
-            linked = self.source_state.get(node.parts)
+            linked = self.target_state.get(node.parts)
 
             # no need to check for None because None != any tuple
             if linked == node:
