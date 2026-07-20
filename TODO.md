@@ -1,13 +1,14 @@
 # Regression
 
-- [ ] Unfold a folded directory when a second module adds files under it (currently not implemented)
-- [ ] Remove now-empty parent directories after unstow (currently not implemented)
-- [ ] Foreign symlink inside a descended module directory crashes apply (resolve_file asserts on the unrecognized symlink) (currently not handled)
+- [x] Refold on revert: this would keep reverts consistent with applies
+- [x] Unfold a folded directory when a second module adds files under it
+- [ ] Remove now-empty parent directories after unstow
+- [ ] Foreign symlink inside a descended module directory crashes apply (resolve_file asserts on the unrecognized symlink)
 
 # Architectural decisions
 
-- [ ] Deal with lockfile and with how to properly use it
+- [ ] Relax lockfile validation to tolerate config moves/deletes ("re-folding on revert" is done)
 
 # Test coverage
 
-- [ ] Source-symlink-escapes-module lockfile validation (test not written)
+- [ ] Source-symlink-escapes-module lockfile validation

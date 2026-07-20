@@ -10,8 +10,7 @@ directory. These tests pin the cases reachable on a plain APPLY:
   * the target root is never folded, even when every top-level entry is a
     symlink from one module.
 
-The unfold-on-second-module scenario (§3.4.3) is deferred: it needs logic to
-expand an existing folded symlink during PREPARE. Refold-after-reverse
+Refold-after-reverse
 (§3.4.4) is covered in test_reverse.py.
 """
 
@@ -86,6 +85,27 @@ class FoldingTest(unittest.TestCase):
                 sorted(read_lockfile(source)["m1"]),
                 ["SYMLINK:d1", "SYMLINK:f1"],
             )
+
+    def test_unfold_on_second_module(self):
+        with stash_env("m1", "m2") as (source, target):
+            make_file(source, "m1", "d1", "a")
+            make_file(source, "m1", "d1", "b")
+            make_file(source, "m2", "d1", "c")
+
+            # apply m1 alone -> d1 folds to a single symlink
+            apply(source, target, "m1")
+            self.assertTrue((target / "d1").is_symlink())
+
+            # apply m1 + m2 -> d1 must unfold to a real dir with individual links
+            apply(source, target, "m1", "m2")
+            self.assertTrue((target / "d1").is_dir())
+            self.assertFalse((target / "d1").is_symlink())
+            assert_rel_symlink(self, target / "d1" / "a", source / "m1" / "d1" / "a")
+            assert_rel_symlink(self, target / "d1" / "b", source / "m1" / "d1" / "b")
+            assert_rel_symlink(self, target / "d1" / "c", source / "m2" / "d1" / "c")
+            lock = read_lockfile(source)
+            self.assertEqual(lock["m1"], ["SYMLINK:d1/a", "SYMLINK:d1/b"])
+            self.assertEqual(lock["m2"], ["SYMLINK:d1/c"])
 
 
 if __name__ == "__main__":

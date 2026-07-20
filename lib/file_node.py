@@ -86,6 +86,16 @@ class FileNode:
 
         if common_prefix_length == len(existing_node.prefix):
             assert len(prefix) >= common_prefix_length
+
+            # Only unfold when the new path is strictly deeper than the
+            # existing folded symlink (same path = idempotent, not unfold).
+            if (
+                len(prefix) > common_prefix_length
+                and existing_node.file_type == LinkType.SYMLINK
+            ):
+                existing_node.file_type = LinkType.DIR
+                existing_node.module_name = None
+
             return existing_node.insert(
                 prefix[common_prefix_length:], file_type, module_name
             )
