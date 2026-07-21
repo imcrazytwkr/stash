@@ -102,6 +102,26 @@ class PathsEdgeCaseTest(unittest.TestCase):
                 self.assertTrue((target / ancestor).is_dir())
                 self.assertFalse((target / ancestor).is_symlink())
 
+    def test_foreign_symlink_in_descended_dir_survives_reapply(self):
+        with stash_env() as (source, target):
+            make_file(source, "m1", "d1", "real")
+            apply(source, target, "m1")
+
+            # user places a foreign symlink inside the descended d1 dir
+            sibling = make_file(source, "sibling.txt")  # in source, outside m1
+            (target / "d1" / "foreign").symlink_to(sibling)
+
+            # re-apply must not crash; the foreign symlink is treated as a
+            # file (unmanaged content), not asserted on
+            apply(source, target, "m1")
+
+            # foreign symlink survives (not managed by stash)
+            self.assertTrue((target / "d1" / "foreign").is_symlink())
+            # managed link still works
+            assert_rel_symlink(
+                self, target / "d1" / "real", source / "m1" / "d1" / "real"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
