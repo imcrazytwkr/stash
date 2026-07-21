@@ -11,4 +11,4 @@
 
 # Test coverage
 
-- [ ] Source-symlink-escapes-module lockfile validation
+- [x] Source-symlink-escapes-module lockfile validation

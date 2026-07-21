@@ -8,11 +8,8 @@ Pins the on-disk lockfile behaviour of ``LockFileProvider``:
     strict mode (``stash``'s default) and is warned-and-dropped otherwise;
   * a lockfile entry whose target is no longer a symlink is rejected on read;
   * ``put`` of an empty lockfile removes the file;
-  * ``put`` serialises deterministically (sorted keys + sorted entries).
-
-The "source symlink escapes its module" validation (§3.6.5) is deferred: it
-needs a hand-crafted lockfile referencing an escaping symlink, since such a
-symlink can't reach the lockfile through the normal apply path.
+  * ``put`` serialises deterministically (sorted keys + sorted entries);
+  * a source symlink that escapes its module is rejected on lockfile read.
 """
 
 import unittest
@@ -133,6 +130,22 @@ class LockFileTest(unittest.TestCase):
                 read_lockfile(source),
                 {"m1": ["SYMLINK:a", "SYMLINK:m", "SYMLINK:z"]},
             )
+
+    def test_lockfile_rejects_source_symlink_escaping_module(self):
+        with stash_env() as (source, target):
+            make_file(source, "m1", "link")  # regular file
+            apply(source, target, "m1")  # lockfile: {m1: [SYMLINK:link]}
+
+            # mutate the source: turn the regular file into a symlink that
+            # escapes the module (can't happen via normal apply because
+            # PlannedFilesCollector skips escaping symlinks, but the lockfile
+            # validation must still catch it on re-read)
+            (source / "m1" / "link").unlink()
+            sibling = make_file(source, "sibling.txt")  # in source, outside m1
+            (source / "m1" / "link").symlink_to(sibling)
+
+            with self.assertRaises(ValueError):
+                stash.main(["-P", "-s", str(source), "-t", str(target), "m1"])
 
 
 if __name__ == "__main__":
