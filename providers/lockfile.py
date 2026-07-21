@@ -37,33 +37,18 @@ class LockFileProvider:
         )
 
         if len(invalid_modules) > 0:
-            if strict:
-                err_invalid_modules(invalid_modules)
-
             warn_invalid_modules(invalid_modules)
             for module in invalid_modules:
                 del payload[module]
 
-        if len(payload) == 0:
-            raise ValueError(f"No valid modules found in lockfile {self.lockfile_path}")
-
-        error_count = sum(
-            not self.is_valid_node(node)
-            for node in chain.from_iterable(payload.values())
-        )
-
-        if error_count > 0:
-            raise ValueError(
-                f"Detected {error_count} errors while parsing lockfile {self.lockfile_path}"
-            )
-
         result = LockFile()
 
         for node in chain.from_iterable(payload.values()):
-            result.add(
-                node.parts,
-                node.with_file_type(LinkType.SYMLINK),
-            )
+            if self.is_valid_node(node):
+                result.add(node.parts, node.with_file_type(LinkType.SYMLINK))
+                continue
+
+            logger.warning("Skipping invalid lockfile entry: %s", node.strpath)
 
         return result
 
@@ -83,61 +68,29 @@ class LockFileProvider:
         return self.source_dir.joinpath(module_name).is_dir()
 
     def is_valid_node(self, node: NodeRef) -> bool:
-        module = self.source_dir.joinpath(node.module_name)
-        source = module.joinpath(*node.parts)
-
-        match node.file_type:
-            case LinkType.DIR:
-                if not source.is_dir():
-                    logger.error(
-                        "Invalid lockfile contents: source directory %s is not a directory",
-                        node.strpath,
-                    )
-
-                    return False
-            case LinkType.FILE:
-                if not source.is_file():
-                    logger.error(
-                        "Invalid lockfile contents: source file %s is not a file",
-                        node.strpath,
-                    )
-
-                    return False
-            case LinkType.SYMLINK:
-                if not source.exists():
-                    logger.error(
-                        "Invalid lockfile contents: source %s does not exist",
-                        node.strpath,
-                    )
-
-                    return False
-
-                if is_symlink_target_outside(source, module):
-                    logger.error(
-                        "Invalid lockfile contents: source symlink %s points outside module %s",
-                        node.strpath,
-                        node.module_name,
-                    )
-
-                    return False
-
         target = self.target_dir.joinpath(*node.parts)
 
         if not target.is_symlink():
-            logger.error(
-                "Invalid lockfile contents: target symlink %s is not a symlink",
+            logger.warning(
+                "Lockfile entry %s: target is not a symlink, skipping",
                 node.strpath,
             )
-
             return False
 
-        if is_symlink_target_outside(target, module):
-            logger.error(
-                "Invalid lockfile contents: target symlink %s points outside module %s",
+        try:
+            resolved = target.resolve(strict=False)
+        except OSError:
+            logger.warning(
+                "Lockfile entry %s: target could not be resolved, skipping",
                 node.strpath,
-                node.module_name,
             )
+            return False
 
+        if not resolved.is_relative_to(self.source_dir):
+            logger.warning(
+                "Lockfile entry %s: target does not point into the stash source tree, skipping",
+                node.strpath,
+            )
             return False
 
         return True
