@@ -61,15 +61,16 @@ class ExistingFilesCollector:
                         existing_files.append(symlink_node)
                         continue
 
-                    # Otherwise fall-through into append
+                    # Otherwise fall-through since we treat user-provided
+                    # symlink in a target dir outside module tree as file
 
                 existing_files.append(self.resolve_file(filepath))
 
         return existing_files
 
     def resolve_file(self, path: Path) -> NodeRef:
-        assert not path.is_symlink()
-        assert not path.is_dir()
+        if not path.is_symlink():
+            assert not path.is_dir()
 
         return NodeRef.for_file(path.relative_to(self.target_dir))
 
