@@ -33,9 +33,9 @@ on Python versions 3.12-3.14. No external dependencies are required.
 
 ### Global/multi-user installation
 
-This section is mostly providing recommendations compared to strict rules.
-Ideally this section is here for package maintainers who want to build
-packages for their distros.
+This section is mostly providing recommendations compared to strict rules. Ideally,
+this section is here for package maintainers who want to build packages
+for their distros.
 
 1. Clone the repo: `git clone 'https://github.com/imcrazytwkr/stash'`
 2. Recursively copy its contents to `/opt/stash`:
@@ -88,13 +88,9 @@ in the target dir (by default current user's `$HOME`) after the application.
 
 ### Corner cases
 
-For now stash does not gracefully support removing a config file, moving a file between
-modules, or renaming a file within a module while that file is currently applied
-(tracked in the lockfile). Because the lockfile is validated as a whole, such drift in
-a single module also blocks operations on unrelated modules. When this happens, stash
-aborts with a `Detected N errors while parsing lockfile` error. As a band-aid fix,
-you can remove `Linkfile.lock` to make stash usable. This is planned to be fixed in the
-future.
+- If the file moves to a module that is not being applied, the old link is treated as
+  a dangling symlink and is removed. Include the new owner module in the next apply
+  to re-link it.
 
 ## Configuration
 

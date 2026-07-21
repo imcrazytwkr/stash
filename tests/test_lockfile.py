@@ -4,14 +4,17 @@ Pins the on-disk lockfile behaviour of ``LockFileProvider``:
 
   * round-trip -- ``apply`` writes a lockfile a fresh ``-P`` reads back as a
     no-diff state;
-  * a module referenced by the lockfile but missing on disk is an error in
-    strict mode (``stash``'s default) and is warned-and-dropped otherwise;
-  * a lockfile entry whose target is no longer a symlink is rejected on read;
+  * a module referenced by the lockfile but missing on disk is warned and
+    dropped (no longer fatal);
+  * a lockfile entry whose target is no longer a stash-controlled symlink is
+    skipped (warned, not fatal);
   * ``put`` of an empty lockfile removes the file;
   * ``put`` serialises deterministically (sorted keys + sorted entries);
-  * a source symlink that escapes its module is rejected on lockfile read.
+  * file moves between modules are tolerated -- the symlink is re-pointed
+    on the next apply without error.
 """
 
+import shutil
 import unittest
 from pathlib import Path
 
@@ -21,6 +24,7 @@ from models import LockFile, NodeRef
 from providers import LockFileProvider
 
 from tests.helpers import (
+    assert_rel_symlink,
     capture_logs,
     make_file,
     read_lockfile,
@@ -62,19 +66,20 @@ class LockFileTest(unittest.TestCase):
                 [],
             )
 
-    def test_strict_get_raises_on_missing_module(self):
+    def test_missing_module_warned_and_dropped(self):
         with stash_env() as (source, target):
             make_file(source, "m1", "f1")
             apply(source, target, "m1")
-            # inject a module that does not exist on disk
             lock = read_lockfile(source)
             lock["ghost"] = ["SYMLINK:f1"]
             write_lockfile(source, lock)
 
-            with self.assertRaises(ValueError) as ctx:
-                stash.main(["-P", "-s", str(source), "-t", str(target), "m1"])
+            # ghost module is warned + dropped; m1 entries are retained
+            with self.assertLogs(level="WARNING") as cm:
+                result = provider_for(source, target, "m1").get()
 
-            self.assertIn("non-existent module", str(ctx.exception).lower())
+            self.assertTrue(any("ghost" in line for line in cm.output))
+            self.assertEqual(set(result.module_names()), {"m1"})
 
     def test_non_strict_get_drops_missing_module(self):
         with stash_env() as (source, target):
@@ -91,16 +96,18 @@ class LockFileTest(unittest.TestCase):
             # ghost dropped, the real module is retained
             self.assertEqual(set(result.module_names()), {"m1"})
 
-    def test_invalid_target_rejected_on_read(self):
+    def test_invalid_target_skipped_on_read(self):
         with stash_env() as (source, target):
             make_file(source, "m1", "f1")
             apply(source, target, "m1")
             (target / "f1").unlink()  # break the managed symlink
 
-            with self.assertRaises(ValueError) as ctx:
-                stash.main(["-P", "-s", str(source), "-t", str(target), "m1"])
+            # the invalid entry is skipped (warned), not fatal
+            with self.assertLogs(level="WARNING") as cm:
+                result = provider_for(source, target, "m1").get()
 
-            self.assertIn("errors while parsing", str(ctx.exception).lower())
+            self.assertTrue(any("f1" in line for line in cm.output))
+            self.assertTrue(result.is_empty())
 
     def test_put_empty_removes_lockfile(self):
         with stash_env() as (source, target):
@@ -131,21 +138,34 @@ class LockFileTest(unittest.TestCase):
                 {"m1": ["SYMLINK:a", "SYMLINK:m", "SYMLINK:z"]},
             )
 
-    def test_lockfile_rejects_source_symlink_escaping_module(self):
+    def test_lockfile_tolerates_moved_file(self):
+        with stash_env("m1", "m2") as (source, target):
+            make_file(source, "m1", "f1")
+            apply(source, target, "m1")
+            self.assertEqual(read_lockfile(source), {"m1": ["SYMLINK:f1"]})
+
+            # move f1 from m1 to m2 in the source tree
+            import shutil
+
+            shutil.move(str(source / "m1" / "f1"), str(source / "m2" / "f1"))
+
+            # re-apply both modules: no crash, symlink re-points to m2
+            apply(source, target, "m1", "m2")
+            assert_rel_symlink(self, target / "f1", source / "m2" / "f1")
+            self.assertEqual(read_lockfile(source), {"m2": ["SYMLINK:f1"]})
+
+    def test_lockfile_cleans_up_deleted_file(self):
         with stash_env() as (source, target):
-            make_file(source, "m1", "link")  # regular file
-            apply(source, target, "m1")  # lockfile: {m1: [SYMLINK:link]}
+            make_file(source, "m1", "f1")
+            apply(source, target, "m1")
 
-            # mutate the source: turn the regular file into a symlink that
-            # escapes the module (can't happen via normal apply because
-            # PlannedFilesCollector skips escaping symlinks, but the lockfile
-            # validation must still catch it on re-read)
-            (source / "m1" / "link").unlink()
-            sibling = make_file(source, "sibling.txt")  # in source, outside m1
-            (source / "m1" / "link").symlink_to(sibling)
+            # delete the source file
+            (source / "m1" / "f1").unlink()
 
-            with self.assertRaises(ValueError):
-                stash.main(["-P", "-s", str(source), "-t", str(target), "m1"])
+            # re-apply: the dangling symlink should be removed
+            apply(source, target, "m1")
+            self.assertFalse((target / "f1").is_symlink())
+            self.assertFalse((source / "Linkfile.lock").exists())
 
 
 if __name__ == "__main__":

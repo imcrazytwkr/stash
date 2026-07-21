@@ -7,7 +7,7 @@
 
 # Architectural decisions
 
-- [ ] Relax lockfile validation to tolerate config moves/deletes ("re-folding on revert" is done)
+- [x] Relax lockfile validation to tolerate config moves/deletes
 
 # Test coverage
 

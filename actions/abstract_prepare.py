@@ -27,6 +27,8 @@ class AbstractPrepareAction(ABC):
 
     lockfile: LockFile
 
+    source_dir: Path
+
     module_paths: list[Path]
 
     def __init__(
@@ -38,6 +40,7 @@ class AbstractPrepareAction(ABC):
         self.existing_file_policy = config.existing_file_policy
         self.target_dir = config.target_dir
         self.lockfile = lockfile
+        self.source_dir = config.source_dir
         self.module_paths = module_paths
 
     def get_target_state(self, strict: bool = False) -> LockFile:
@@ -46,7 +49,12 @@ class AbstractPrepareAction(ABC):
 
         target_state = LockFile()
         for node in self.iter_target_nodes(existing, planned):
-            target_state.add(node.parts, node)
+            source = self.source_dir.joinpath(node.module_name, *node.parts)
+            if source.exists():
+                target_state.add(node.parts, node)
+                continue
+
+            logger.info("Source %s no longer exists, dropping link", node.strpath)
 
         return target_state
 
