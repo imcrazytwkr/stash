@@ -2,7 +2,7 @@
 
 - [x] Refold on revert: this would keep reverts consistent with applies
 - [x] Unfold a folded directory when a second module adds files under it
-- [ ] Remove now-empty parent directories after unstow
+- [x] Remove now-empty parent directories after unstow
 - [ ] Foreign symlink inside a descended module directory crashes apply (resolve_file asserts on the unrecognized symlink)
 
 # Architectural decisions
