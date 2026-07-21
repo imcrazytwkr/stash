@@ -165,6 +165,37 @@ class ReverseTest(unittest.TestCase):
                 read_lockfile(source), {"m1": ["SYMLINK:d1/a", "SYMLINK:d1/b"]}
             )
 
+    def test_reverse_cleans_up_empty_parent_dirs(self):
+        with stash_env("m1", "m2") as (source, target):
+            make_file(source, "m1", "d1", "a")
+            make_file(source, "m2", "d1", "b")
+            apply(source, target, "m1", "m2")  # d1 shared, real dir
+
+            reverse(source, target, "m1")  # remove d1/a; d1 still has d1/b
+            self.assertTrue((target / "d1").is_dir())
+
+            reverse(source, target, "m2")  # remove d1/b; d1 now empty
+            self.assertFalse((target / "d1").exists())
+
+    def test_reverse_cleans_up_nested_empty_dirs(self):
+        with stash_env() as (source, target):
+            make_file(source, "m1", "d1", "d2", "d3", "f")
+            apply(source, target, "m1")  # d1/d2/d3 real dirs holding one symlink
+
+            reverse(source, target, "m1")
+            self.assertFalse((target / "d1").exists())  # all ancestors cleaned
+
+    def test_reverse_preserves_dirs_with_unmanaged_content(self):
+        with stash_env("m1", "m2") as (source, target):
+            make_file(source, "m1", "d1", "a")
+            make_file(source, "m2", "d1", "b")
+            apply(source, target, "m1", "m2")  # d1 shared, real dir
+            (target / "d1" / "userfile").write_text("mine")
+
+            reverse(source, target, "m1", "m2")  # remove all links; userfile stays
+            self.assertTrue((target / "d1").is_dir())
+            self.assertEqual((target / "d1" / "userfile").read_text(), "mine")
+
 
 if __name__ == "__main__":
     unittest.main()

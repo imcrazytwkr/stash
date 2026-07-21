@@ -45,10 +45,28 @@ class ApplyAction:
             if linked == node:
                 continue
 
-            self.target_dir.joinpath(*node.parts).unlink(missing_ok=not strict)
+            target_path = self.target_dir.joinpath(*node.parts)
+            target_path.unlink(missing_ok=not strict)
+
+            # working off of min-depth here is safe because we need to
+            # clean up everything inside target dir if possible
+            self._cleanup_empty_parents(target_path, len(node.parts) - 1)
             remove_count += 1
 
         return remove_count
+
+    def _cleanup_empty_parents(self, node: Path, depth: int) -> None:
+        # Bottom-up cleanup: rmdir now-empty directories left behind after
+        # unlinking a leaf. rmdir succeeds only on empty dirs (one syscall),
+        # so non-empty or non-dir ancestors abort the walk immediately.
+        parent = node.parent
+        while depth > 0:
+            try:
+                parent.rmdir()
+                parent = parent.parent
+                depth -= 1
+            except OSError:
+                break
 
     def link_nodes(self, strict: bool = False) -> int:
         link_count = 0
